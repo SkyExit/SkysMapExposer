@@ -276,6 +276,15 @@ object Config {
     /** How many chunks around you to ask the server for, or 0 for as far as it sends. */
     var serverDataDistance by int(0, 0, MAX_SERVER_DISTANCE)
 
+    /** BlueMap Web Markers integration settings (configured under Integrations). */
+    var bmWebMarkersEnabled by bool(true)
+    var bmWebMarkersShowAreas by bool(true)
+    var bmWebMarkersAreaFillOpacity by int(30, 0, 100)
+    var bmWebMarkersShowTrains by bool(true)
+    var bmWebMarkersEnhancedTrains by bool(true)
+    var bmWebMarkersPublish by bool(true)
+    var bmWebMarkersToken by string("")
+
     /** The servers, by address as [normalise] writes it, whose land you don't want on your maps. */
     val serverMapsOff: MutableSet<String> = HashSet()
 

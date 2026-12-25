@@ -321,6 +321,7 @@ class StatusEntry(private val text: () -> String, private val colour: Int = STAT
         const val STATUS = 0xFFC8C8C8.toInt()
         const val HINT = 0xFF9EC5FE.toInt()
         const val WARNING = 0xFFFFC857.toInt()
+        const val SECTION = 0xFF7DD3FC.toInt()
         private const val DISABLED = 0xFF707070.toInt()
         private const val LINE = 12
         private const val PAD = 3

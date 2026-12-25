@@ -104,6 +104,9 @@ internal object JourneyMapPins {
         /** Roughly where you are: which markers the minimap has, and how big, goes by how near they are ([MinimapMarkers]). */
         val near: Pair<Int, Int>?,
         val goneTo: java.util.UUID?,
+        val bmwmFillOpacity: Int,
+        val bmwmEnhancedTrains: Boolean,
+        val filterStamp: MarkerFilter.Stamp?,
     )
 
     private var lastWorld: Input? = null
@@ -124,8 +127,13 @@ internal object JourneyMapPins {
         val alone = MarkerFilter.active && !Config.filterMinimap
         val minimap = if (same && !alone) world
         else Input(minimapDimension, MapPins.pinsFor(minimapDimension, minimapHeads || same && mapHeads, filtered = !alone), MapPins.outlinesFor(minimapDimension))
-        val style = Style(Config.minimapPlayers, Config.worldMapMarkerScale, Config.playerHeadScale, Config.minimapHeadScale, Config.minimapMarkerScale, Config.minimapShrinkChunks,
-            Minecraft.getInstance().player?.let { (it.blockX shr NEAR_SHIFT) to (it.blockZ shr NEAR_SHIFT) }, MapPins.goneTo)
+        val style = Style(
+            Config.minimapPlayers, Config.worldMapMarkerScale, Config.playerHeadScale, Config.minimapHeadScale, Config.minimapMarkerScale, Config.minimapShrinkChunks,
+            Minecraft.getInstance().player?.let { (it.blockX shr NEAR_SHIFT) to (it.blockZ shr NEAR_SHIFT) }, MapPins.goneTo,
+            if (Config.bmWebMarkersEnabled) Config.bmWebMarkersAreaFillOpacity else 0,
+            Config.bmWebMarkersEnabled && Config.bmWebMarkersEnhancedTrains,
+            worldDimension?.let(MarkerFilter::stamp),
+        )
         if (!world.matches(lastWorld) || !minimap.matches(lastMinimap) || style != lastStyle) {
             val wanted = HashSet<String>()
             when {
@@ -223,7 +231,13 @@ internal object JourneyMapPins {
     private fun update(api: IClientAPI, wanted: MutableSet<String>, input: Input, uis: Array<Context.UI>, onMap: Set<String>? = null) {
         val dimension = input.dimension ?: return
         val key = runCatching { levelKey(dimension) }.getOrNull() ?: return
-        input.outlines?.forEach { outline -> keep(api, wanted, outlineKey(dimension, outline), uis) { outlineOverlay(key, outline) } }
+        input.outlines?.forEach { outline ->
+            val enhancedTrain = Config.bmWebMarkersEnabled && Config.bmWebMarkersEnhancedTrains && outline.kind == Markers.OutlineKind.TRAIN_LINE
+            if (enhancedTrain) {
+                keep(api, wanted, "${outlineKey(dimension, outline)}|casing", uis) { outlineCasingOverlay(key, outline) }
+            }
+            keep(api, wanted, outlineKey(dimension, outline), uis) { outlineOverlay(key, outline) }
+        }
         for (pin in input.pins) {
             when (pin) {
                 is Markers.Player -> {
@@ -416,13 +430,36 @@ internal object JourneyMapPins {
             corners.add(BlockPos.containing(outline.points[i * 2].toDouble(), 0.0, outline.points[i * 2 + 1].toDouble()))
         }
         if (!outline.closed && corners.size > 2) corners.addAll(corners.subList(1, corners.size - 1).reversed())
+        val isArea = outline.kind == Markers.OutlineKind.AREA && Config.bmWebMarkersEnabled
+        val isTrain = outline.kind == Markers.OutlineKind.TRAIN_LINE && Config.bmWebMarkersEnabled && Config.bmWebMarkersEnhancedTrains
+        val rawFill = if (outline.fillColour ushr 24 > 0) outline.fillColour else ((0x50 shl 24) or (outline.colour and 0xFFFFFF))
+        val fillOpacity = if (isArea) ((rawFill ushr 24) / 255f) * (Config.bmWebMarkersAreaFillOpacity / 100f) else 0f
+        val strokeWidth = (if (isTrain) maxOf(outline.width, 3.0f) else outline.width).coerceIn(1f, MAX_STROKE)
         val properties = ShapeProperties()
             .setStrokeColor(outline.colour and 0xFFFFFF)
             .setStrokeOpacity(((outline.colour ushr 24) and 0xFF) / 255f)
-            .setStrokeWidth(outline.width.coerceIn(1f, MAX_STROKE))
+            .setStrokeWidth(strokeWidth)
+            .setFillColor(rawFill and 0xFFFFFF)
+            .setFillOpacity(fillOpacity)
+        val overlay = PolygonOverlay(JourneyMapAdapter.MOD_ID, dimension, properties, MapPolygon(corners))
+        overlay.setDisplayOrder(if (isTrain) OUTLINE_ORDER + 1 else OUTLINE_ORDER)
+        return overlay
+    }
+
+    /** Dark casing line underneath a train/U-Bahn line for readability on JourneyMap. */
+    private fun outlineCasingOverlay(dimension: ResourceKey<Level>, outline: Markers.Outline): Overlay {
+        val corners = ArrayList<BlockPos>(outline.points.size / 2)
+        for (i in 0 until outline.points.size / 2) {
+            corners.add(BlockPos.containing(outline.points[i * 2].toDouble(), 0.0, outline.points[i * 2 + 1].toDouble()))
+        }
+        if (!outline.closed && corners.size > 2) corners.addAll(corners.subList(1, corners.size - 1).reversed())
+        val properties = ShapeProperties()
+            .setStrokeColor(0x111827)
+            .setStrokeOpacity(0.88f)
+            .setStrokeWidth((maxOf(outline.width, 3.0f) + 2f).coerceIn(2f, MAX_STROKE))
             .setFillOpacity(0f)
         val overlay = PolygonOverlay(JourneyMapAdapter.MOD_ID, dimension, properties, MapPolygon(corners))
-        overlay.setDisplayOrder(OUTLINE_ORDER)
+        overlay.setDisplayOrder(OUTLINE_ORDER - 1)
         return overlay
     }
 

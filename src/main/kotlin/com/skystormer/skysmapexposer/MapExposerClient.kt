@@ -7,6 +7,7 @@ import com.skystormer.skysmapexposer.biomes.BiomePicks
 import com.skystormer.skysmapexposer.bluemap.SetupPrompt
 import com.skystormer.skysmapexposer.download.EdgeFill
 import com.skystormer.skysmapexposer.download.RegionJob
+import com.skystormer.skysmapexposer.integration.Integrations
 import com.skystormer.skysmapexposer.overlay.CaveNotice
 import com.skystormer.skysmapexposer.pins.MapPins
 import com.skystormer.skysmapexposer.pins.MarkerFilter
@@ -113,6 +114,7 @@ object MapExposerClient : ClientModInitializer {
         MapSyncPlayers.register()
         Config.load()
         ServerData.register()
+        Integrations.init()
         KeyMappingHelper.registerKeyMapping(pingKey)
 
         // Under the whole HUD, like anything else out in the world: the minimap (Xaero's draws
@@ -135,6 +137,7 @@ object MapExposerClient : ClientModInitializer {
                 inWorld = true
                 Session.start(addressOf(client))
                 ServerData.joined()
+                Integrations.joined(Session.current)
                 SetupPrompt.joined(addressOf(client))
                 MapMods.adapter?.join()
                 BackupCommands.joined()
@@ -207,6 +210,7 @@ object MapExposerClient : ClientModInitializer {
         lastLevel = null
         SetupPrompt.left()
         leaving("the server's land") { ServerData.left() }
+        leaving("integrations") { Integrations.left() }
         leaving("the edge of the map") { EdgeFill.forget() }
         leaving("the layer shown") { ShownLayer.forget() }
         leaving("the BlueMap session") { Session.end() }
@@ -284,6 +288,7 @@ object MapExposerClient : ClientModInitializer {
         part("terrain fill") { TerrainFill.tick(client) }
         part("live sync") { LiveSync.tick(Session.current) }
         part("the server's land") { ServerData.tick(client) }
+        part("integrations") { Integrations.tick(client) }
         part("the edge of the map") { EdgeFill.tick(client) }
         part("land kept off the map") { MapSkip.tick(client.level) }
         // Not once the world is gone: Voxy's queue is then empty because it was thrown away.

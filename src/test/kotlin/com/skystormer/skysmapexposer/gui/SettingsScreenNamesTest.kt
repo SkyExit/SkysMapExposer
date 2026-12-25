@@ -26,6 +26,15 @@ class SettingsScreenNamesTest {
         root.resolve("src/main/kotlin/com/skystormer/skysmapexposer/gui/SettingsScreen.kt").readText().replace("\r\n", "\n")
     }
 
+    private val integrationCode: String by lazy {
+        val dir = root.resolve("src/main/kotlin/com/skystormer/skysmapexposer/integration")
+        Files.walk(dir).use { stream ->
+            stream.filter { it.toString().endsWith(".kt") }.toList()
+                .sortedBy { it.toString() }
+                .joinToString("\n") { it.readText().replace("\r\n", "\n") }
+        }
+    }
+
     /** What each kind of entry edits: a switch a Boolean, a slider or a choice a whole number, a size a Float. */
     private val types = mapOf(
         "toggle" to Boolean::class.javaObjectType, "slider" to Int::class.javaObjectType,
@@ -35,10 +44,14 @@ class SettingsScreenNamesTest {
     @Test
     fun `every setting the screen names is one, of the type its entry edits`() {
         val edits = Config.edits()
-        val entries = Regex("""\b(toggle|slider|percent|choice|steps|selector)\(\s*"[^"]*",\s*"[^"]*",\s*"(\w+)"""")
-            .findAll(code).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        val direct = Regex("""edits(?:\.(?:get|default)<\w+>\(|\[)\s*"(\w+)"""").findAll(code).map { "edits" to it.groupValues[1] }.toList()
-        assertTrue(entries.size >= 30, "found the screen's entries (${entries.size})")
+        val combined = code + "\n" + integrationCode
+        val entries = Regex("""\b(?:toggle|slider|percent|choice|steps|selector|configToggle|configSlider|configSteps|configString)\(\s*"[^"]*",\s*"[^"]*",\s*"(\w+)"""")
+            .findAll(combined).map { match ->
+                val kind = match.value.substringBefore('(').trim()
+                kind to match.groupValues[1]
+            }.toList()
+        val direct = Regex("""edits(?:\.(?:get|default)<\w+>\(|\[)\s*"(\w+)"""").findAll(combined).map { "edits" to it.groupValues[1] }.toList()
+        assertTrue(entries.size >= 35, "found the screen's entries (${entries.size})")
         for ((kind, name) in entries + direct) {
             val default = runCatching { edits.default<Any>(name) }.getOrElse { throw AssertionError("$kind(\"$name\"): there is no such setting") }
             val type = types[kind] ?: continue
@@ -59,9 +72,16 @@ class SettingsScreenNamesTest {
             "pings", "pingSound", "pingVolume", "pingFlashes", "pingDoublePressNear",
         ),
         "downloadsTab" to listOf("downloadQuality", "detailedLook", "guessBiomes"),
-        "farTerrainTab" to listOf("serverData", "serverDataDistance", "farLiveSync", "worldMapLiveSync", "liveSyncPreferBlueMap", "voxySyncRadius", "terrainFillSource"),
+        "farTerrainTab" to listOf("farLiveSync", "worldMapLiveSync", "liveSyncPreferBlueMap", "voxySyncRadius", "terrainFillSource"),
         "storageTab" to listOf("tileCacheMb", "backUpBefore", "backupLimitMb", "textureBudgetMb", "prepareMap", "prepareTilesPerSecond", "tileCheckMinutes", "fullDownloadHours"),
         "chatTab" to listOf("chatPositions", "caveNotice", "progressLines", "progressBossBar", "updateCheck", "setupPrompt"),
+        "integrationsTab" to emptyList(),
+    )
+
+    private val integrationSettings = listOf(
+        "serverData", "serverDataDistance",
+        "bmWebMarkersEnabled", "bmWebMarkersShowAreas", "bmWebMarkersAreaFillOpacity",
+        "bmWebMarkersShowTrains", "bmWebMarkersEnhancedTrains", "bmWebMarkersPublish", "bmWebMarkersToken",
     )
 
     @Test
@@ -72,21 +92,26 @@ class SettingsScreenNamesTest {
         fun settings(text: String) = entry.findAll(text).map { it.groupValues[1] + it.groupValues[2] }.toList()
         for ((tab, expected) in tabs) assertEquals(expected, settings(code.substringAfter("private fun $tab()").substringBefore("\n        }\n")), tab)
         assertEquals(tabs.values.flatten().sorted(), settings(code).sorted(), "no setting twice, or outside its tab")
+        val intEntry = Regex("""\b(?:configToggle|configSlider|configSteps|configString)\(\s*"[^"]*",\s*"[^"]*",\s*"(\w+)"""")
+        assertEquals(integrationSettings.sorted(), intEntry.findAll(integrationCode).map { it.groupValues[1] }.toList().sorted(), "all integration settings present once")
     }
 
     @Test
     fun `the buttons, status lines and other entries are all still there`() {
         val once = listOf(
-            "server_address", "bluemap_address", "map_of", "terrain_of", "cover_map_before", "new_season", "maps_on_bluemap", "server_data_on_maps", "remove_server", "server_data_distance",
+            "server_address", "bluemap_address", "map_of", "terrain_of", "cover_map_before", "new_season", "maps_on_bluemap", "server_data_on_maps", "remove_server",
             "right_click_menu", "player_list", "download_into_map", "save_far_terrain_to", "around_you", "rebuild_around_you",
             "tile_cache", "prepare_whole_map", "turned_down", "marker_sizes", "map_bar",
         )
         for (key in once) assertEquals(1, code.split("\"skysmapexposer.settings.$key\"").size - 1, key)
+        assertEquals(1, integrationCode.split("\"skysmapexposer.settings.server_data_distance\"").size - 1, "server_data_distance")
         val status = listOf(
-            "serversNote", "downloadNote", "declinedNote", "cacheLine", "prepareLine()", "warning", "ServerData.status()", "ServerData.diskStatus()", "ServerData.limitStatus()",
+            "serversNote", "downloadNote", "declinedNote", "cacheLine", "prepareLine()", "warning",
             "SourceLines.text(Sources.now)", "LiveSync.status()", "LiveSync.worldMapStatus()", "LiveSync.copiesStatus()", "TerrainFill.status()",
         )
         for (line in status) assertEquals(1, code.split("StatusEntry({ $line").size - 1, line)
+        assertEquals(1, integrationCode.split("ui.status({ ServerData.status() })").size - 1, "ServerData.status()")
+        assertEquals(1, integrationCode.split("ui.status({ ServerData.limitStatus() })").size - 1, "ServerData.limitStatus()")
     }
 
     /** How wide [text] is in the game's own font. */

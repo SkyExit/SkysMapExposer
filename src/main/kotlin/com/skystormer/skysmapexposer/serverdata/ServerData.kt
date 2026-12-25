@@ -101,6 +101,9 @@ object ServerData {
     @Volatile
     private var serverLimit = 0
 
+    /** Whether a Voxy Server Side / LOD Server Support server plugin responded on this connection. */
+    fun isServerDetected(): Boolean = welcome != null || (way == Way.OTHER_MOD && try { OtherMod.hasLand() } catch (_: LinkageError) { false })
+
     /** One line for the settings about how far the server sends, or nothing. */
     fun limitStatus(): String = serverLimit.takeIf { it > 0 }?.let { Ui.plural("skysmapexposer.settings.server_data_limit", it) }.orEmpty()
 

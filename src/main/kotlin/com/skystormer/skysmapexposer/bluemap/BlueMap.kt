@@ -753,7 +753,80 @@ class BlueMap(
         }
     }
 
+    /** A raw HTTP reply from an optional BlueMap server plugin API endpoint ([getApi], [postApi]). */
+    class HttpReply(val status: Int, val body: ByteArray) {
+        fun bodyText(): String = String(body, Charsets.UTF_8)
+    }
+
+    /** Calls a GET JSON endpoint on the same BlueMap server (for server plugin integrations). Blocking. */
+    @Throws(IOException::class)
+    fun getApi(path: String, headers: List<Pair<String, String>> = emptyList()): HttpReply {
+        val reply = getBytes(path.trimStart('/'), JSON_LIMIT, headers)
+        return HttpReply(reply.statusCode(), reply.body())
+    }
+
+    /**
+     * Sends a POST JSON request to an endpoint on the same BlueMap server (for server plugin integrations).
+     * Also attaches `X-BM-Payload` (Base64) so BlueMap 5.29's buffered body reader works seamlessly. Blocking.
+     */
+    @Throws(IOException::class)
+    fun postApi(path: String, jsonBody: String, headers: List<Pair<String, String>> = emptyList()): HttpReply {
+        val uri = try {
+            URI.create(base + path.trimStart('/'))
+        } catch (e: IllegalArgumentException) {
+            throw IOException(Ui.text("skysmapexposer.bluemap.not_usable_address", path), e)
+        }
+        try {
+            REQUESTS.acquire()
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("interrupted", e)
+        }
+        try {
+            val bytes = jsonBody.toByteArray(Charsets.UTF_8)
+            val encoded = java.util.Base64.getEncoder().encodeToString(bytes)
+            val allHeaders = headers + listOf(
+                "Content-Type" to "application/json; charset=UTF-8",
+                "X-BM-Payload" to encoded,
+            )
+            val response = sendMethod(uri, allHeaders, minOf(JSON_LIMIT, bodyLimit), postBody = bytes)
+            return HttpReply(response.statusCode(), response.body())
+        } finally {
+            REQUESTS.release()
+        }
+    }
+
     private fun request(uri: URI) = HttpRequest.newBuilder(uri).header("User-Agent", "SkysMapExposer (Minecraft mod)").GET()
+
+    private fun sendMethod(uri: URI, headers: List<Pair<String, String>>, limit: Int, postBody: ByteArray?): HttpResponse<ByteArray> {
+        var builder = HttpRequest.newBuilder(uri)
+            .header("User-Agent", "SkysMapExposer (Minecraft mod)")
+            .timeout(Duration.ofSeconds(20))
+        for ((name, value) in headers) builder = builder.header(name, value)
+        val request = if (postBody != null) builder.POST(HttpRequest.BodyPublishers.ofByteArray(postBody)).build() else builder.GET().build()
+        if (closed) throw Closed()
+        if (doneByNanos != null && System.nanoTime() - doneByNanos >= 0) throw IOException(Ui.text("skysmapexposer.bluemap.stopped_answering"))
+        val reply = CLIENT.sendAsync(request) { CappedBody(limit) }
+        inFlight.add(reply)
+        try {
+            if (closed) reply.cancel(true)
+            val left = doneByNanos?.let { TimeUnit.NANOSECONDS.toMillis(it - System.nanoTime()).coerceAtLeast(0L) }
+            return reply.get(if (left == null) replyDeadlineMs else minOf(replyDeadlineMs, left), TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            reply.cancel(true)
+            throw IOException(Ui.text("skysmapexposer.bluemap.stopped_answering"), e)
+        } catch (e: InterruptedException) {
+            reply.cancel(true)
+            Thread.currentThread().interrupt()
+            throw IOException("interrupted", e)
+        } catch (e: CancellationException) {
+            throw Closed(e)
+        } catch (e: ExecutionException) {
+            throw e.cause as? IOException ?: IOException(e.cause)
+        } finally {
+            inFlight.remove(reply)
+        }
+    }
 
     companion object {
         /**

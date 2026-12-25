@@ -113,7 +113,7 @@ object MenuLayout {
             listOf(
                 Entry.Item("x_wp"), Entry.Item("ping"), Entry.Item("players"),
                 Entry.Group("g1", Ui.text("skysmapexposer.menu.waypoints"), listOf("x_tmp", "counter", "sharewp", "x_wpmenu")),
-                Entry.Group("g2", Ui.text("skysmapexposer.menu.bluemap"), listOf("download", "save")),
+                Entry.Group("g2", Ui.text("skysmapexposer.menu.bluemap"), listOf("download", "save", "publish")),
                 Entry.Item("x_tp"),
             ),
             listOf(
@@ -128,7 +128,7 @@ object MenuLayout {
             listOf(
                 Entry.Item("j_wp"), Entry.Item("ping"), Entry.Item("players"),
                 Entry.Group("g1", Ui.text("skysmapexposer.menu.waypoints"), listOf("j_tmp", "j_global", "counter", "sharewp", "j_showall", "j_hideall")),
-                Entry.Group("g2", Ui.text("skysmapexposer.menu.bluemap"), listOf("download", "save")),
+                Entry.Group("g2", Ui.text("skysmapexposer.menu.bluemap"), listOf("download", "save", "publish")),
                 Entry.Group("g3", Ui.text("skysmapexposer.menu.biomes"), listOf("highlight", "clearhighlights")),
                 Entry.Item("j_tp"),
             ),
@@ -162,7 +162,7 @@ object MenuLayout {
         "j_wp" to "skysmapexposer.menu.create_waypoint", "j_tmp" to "skysmapexposer.menu.temp_waypoint_item", "j_global" to "skysmapexposer.menu.create_global_waypoint", "j_tp" to "skysmapexposer.menu.teleport",
         "j_showall" to "skysmapexposer.menu.show_all_waypoints", "j_hideall" to "skysmapexposer.menu.hide_all_waypoints", "j_adv" to "skysmapexposer.menu.advanced_delete_region",
         "copy" to "skysmapexposer.menu.copy_coordinates", "ping" to "skysmapexposer.menu.ping_here", "players" to "skysmapexposer.menu.players_item", "counter" to "skysmapexposer.menu.other_dimension_temp_waypoint",
-        "sharewp" to "skysmapexposer.menu.share_waypoints", "download" to "skysmapexposer.menu.download_bluemap_item", "save" to "skysmapexposer.menu.save_terrain_file_item",
+        "sharewp" to "skysmapexposer.menu.share_waypoints", "download" to "skysmapexposer.menu.download_bluemap_item", "save" to "skysmapexposer.menu.save_terrain_file_item", "publish" to "skysmapexposer.integration.bmwm_menu_publish",
         "highlight" to "skysmapexposer.menu.highlight_biome", "clearhighlights" to "skysmapexposer.menu.clear_biome_highlights",
         "season" to "skysmapexposer.menu.clear_old_season", "border" to "skysmapexposer.menu.clear_past_border",
     )

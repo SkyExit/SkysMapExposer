@@ -41,12 +41,13 @@ object MapPins {
         if (goneTo != null && !adapter.goToUnderWay && !adapter.onTheMap(screen)) goneTo = null
     }
 
-    /** BlueMap's outlines for [dimension], if they are shown; null if none. */
+    /** BlueMap's outlines for [dimension], if they are shown (filtered by integration toggles and [MarkerFilter]); null if none. */
     fun outlinesFor(dimension: String?): List<Markers.Outline>? {
         if (dimension == null || !Config.showOutlines) return null
         val session = Session.current ?: return null
         val map = session.server.markersFor(dimension) ?: return null
-        return session.markers.of(map)?.outlines
+        val raw = session.markers.of(map)?.outlines ?: return null
+        return MarkerFilter.filterOutlines(raw, dimension)
     }
 
     /**
@@ -79,6 +80,7 @@ object MapPins {
         // Pings need no BlueMap, so a server without one still gets them.
         val snapshot = snapshot(dimension)
         val filter = if (filtered && snapshot != null) MarkerFilter.stamp(dimension) else null
+        val hideTrains = Config.bmWebMarkersEnabled && !Config.bmWebMarkersShowTrains
         // The server's players, then BlueMap's, then friends from Sky's Map Sync.
         val players = if (!Config.showPlayers || !withPlayers) null
             else FarPlayers.players(session, dimension).takeIf { it.isNotEmpty() }
@@ -87,14 +89,14 @@ object MapPins {
         val key = Kept(dimension, withPlayers, filtered)
         val previous = byDimension[key]
         if (previous != null && snapshot === previous.snapshot && players === previous.players &&
-            pings === previous.pings && me == previous.me && filter == previous.filter
+            pings === previous.pings && me == previous.me && filter == previous.filter && hideTrains == previous.hideTrains
         ) return previous.pins
         val built = ArrayList<Markers.Pin>()
-        snapshot?.let { built.addAll(if (filter == null) it.points else MarkerFilter.filter(it.points, dimension)) }
+        snapshot?.let { built.addAll(if (filter == null && !hideTrains) it.points else MarkerFilter.filter(it.points, dimension)) }
         players?.filterTo(built) { it.uuid != me }
         built.addAll(pings)
         val playerIds = built.mapNotNullTo(HashSet()) { (it as? Markers.Player)?.uuid }
-        byDimension[key] = CachedPins(snapshot, players, pings, me, filter, built, playerIds)
+        byDimension[key] = CachedPins(snapshot, players, pings, me, filter, hideTrains, built, playerIds)
         return built
     }
 
@@ -104,6 +106,7 @@ object MapPins {
         val pings: List<Markers.Ping>,
         val me: UUID?,
         val filter: MarkerFilter.Stamp?,
+        val hideTrains: Boolean,
         val pins: List<Markers.Pin>,
         val playerIds: Set<UUID>,
     )
@@ -166,7 +169,10 @@ object MapPins {
      * menu there ([com.skystormer.skysmapexposer.MapMenu.forPin]), so the hint holds on either.
      */
     fun details(pin: Markers.Pin): String = when (pin) {
-        is Markers.Point -> Ui.text("skysmapexposer.xaero.right_click_save_as", pin.set, pin.blockX, pin.blockY, pin.blockZ)
+        is Markers.Point -> {
+            val extra = pin.detail.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
+            extra + Ui.text("skysmapexposer.xaero.right_click_save_as", pin.set, pin.blockX, pin.blockY, pin.blockZ)
+        }
         is Markers.Player -> Ui.text("skysmapexposer.xaero.player", pin.blockX, pin.blockY, pin.blockZ) +
             Ui.text(if (LockedPlayers.isLocked(pin.uuid)) "skysmapexposer.xaero.locked_on_right_click" else "skysmapexposer.xaero.right_click_lock_on")
         // A ping's pin stands on the block pinged, which is the height chat gave.

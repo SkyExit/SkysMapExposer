@@ -3,7 +3,10 @@ package com.skystormer.skysmapexposer.gui
 import com.skystormer.skysmapexposer.Config
 import com.skystormer.skysmapexposer.MapMods
 import com.skystormer.skysmapexposer.Ui
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.PublishMarkerScreen
 import com.skystormer.skysmapexposer.pins.MarkerFilter
+import com.skystormer.skysmapexposer.waypoints.WaypointRules
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.StringWidget
@@ -145,10 +148,26 @@ class MarkerListScreen(parent: Screen?) : ListScreen(parent, Component.translata
                 columns, twoLines = widest.inFull > textWidth, FindPanel.describe(item),
             )
             rowButton(index, 0, Ui.text("skysmapexposer.screen.go"), Ui.text("skysmapexposer.find.go_tip")) { goTo(item.dimension, item.x, item.z, item.name, null) }
-            rowButton(
-                index, 1, Ui.text("skysmapexposer.find.save"), Ui.text("skysmapexposer.find.save_tip"),
-                active = item.point != null && MapMods.adapter?.waypointsUnavailable() == null,
-            ) { item.point?.let { point -> MapMods.adapter?.saveWaypoint(point, item.dimension)?.let(Ui::say) } }
+            if (item.point == null && item.outline == null && BlueMapWebMarkersIntegration.canPublish(item.dimension)) {
+                rowButton(index, 1, Ui.text("skysmapexposer.integration.bmwm_publish_short"), Ui.text("skysmapexposer.integration.bmwm_menu_publish_tip")) {
+                    Ui.open(
+                        PublishMarkerScreen(
+                            parent = this,
+                            dimensionId = item.dimension,
+                            initialName = item.name,
+                            x = item.x.toDouble(),
+                            y = (item.y ?: WaypointRules.UNKNOWN_Y).toDouble(),
+                            z = item.z.toDouble(),
+                            initialColorHex = item.dye?.let { String.format(java.util.Locale.ROOT, "#%06x", it.rgb and 0xFFFFFF) },
+                        ),
+                    )
+                }
+            } else {
+                rowButton(
+                    index, 1, Ui.text("skysmapexposer.find.save"), Ui.text("skysmapexposer.find.save_tip"),
+                    active = item.point != null && MapMods.adapter?.waypointsUnavailable() == null,
+                ) { item.point?.let { point -> MapMods.adapter?.saveWaypoint(point, item.dimension)?.let(Ui::say) } }
+            }
             rowButton(index, 2, Ui.text("skysmapexposer.find.copy"), Ui.text("skysmapexposer.find.copy_tip")) { Ui.copy(item.x, item.y, item.z, item.dimension) }
         }
     }

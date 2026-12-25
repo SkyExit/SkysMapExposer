@@ -272,10 +272,18 @@ object XaeroPins {
 
     /**
      * How big a pin is drawn on the world map, in the element's units: players' faces start at 20,
-     * markers at 12, each times its own size setting.
+     * markers at 12 (wide interchange station pills scale slightly wider to stay crisp), each times its own size setting.
      */
-    fun sizeOf(pin: Markers.Pin): Float =
-        if (pin is Markers.Point) 12f * Config.worldMapMarkerScale else 20f * Config.playerHeadScale
+    fun sizeOf(pin: Markers.Pin): Float {
+        if (pin !is Markers.Point) return 20f * Config.playerHeadScale
+        val pic = MapPins.picture(pin)
+        val aspectBoost = if (pic != null && pic.width > pic.height && pic.height > 0) {
+            minOf(2.2f, pic.width.toFloat() / pic.height)
+        } else {
+            1f
+        }
+        return 12f * aspectBoost * Config.worldMapMarkerScale
+    }
 
     fun halfOf(pin: Markers.Pin): Int = (sizeOf(pin) / 2).toInt().coerceAtLeast(2)
 

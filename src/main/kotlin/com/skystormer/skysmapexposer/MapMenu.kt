@@ -7,6 +7,9 @@ import com.skystormer.skysmapexposer.download.RegionJob
 import com.skystormer.skysmapexposer.gui.PlayerListScreen
 import com.skystormer.skysmapexposer.gui.ShareScreen
 import com.skystormer.skysmapexposer.gui.WaypointShareScreen
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersClient
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.PublishMarkerScreen
 import com.skystormer.skysmapexposer.overlay.CaveNotice
 import com.skystormer.skysmapexposer.overlay.ClearRules
 import com.skystormer.skysmapexposer.pins.MapShapes
@@ -106,6 +109,34 @@ object MapMenu {
             val what = click.picked?.let { Ui.text("skysmapexposer.menu.chunks_picked", it.width, it.height) } ?: Ui.text("skysmapexposer.menu.this_region")
             entries += Entry("download", Ui.text("skysmapexposer.menu.download_bluemap_item"), Ui.text("skysmapexposer.menu.download_tip", what), busy) {
                 DownloadOffer.offer(x, z, click.picked, where)
+            }
+            if (BlueMapWebMarkersIntegration.canPublish(where)) {
+                val bounds = click.picked?.let {
+                    doubleArrayOf(
+                        (it.left * 16).toDouble(),
+                        (it.top * 16).toDouble(),
+                        ((it.right + 1) * 16).toDouble(),
+                        ((it.bottom + 1) * 16).toDouble(),
+                    )
+                }
+                entries += Entry(
+                    "publish",
+                    Ui.text("skysmapexposer.integration.bmwm_menu_publish"),
+                    Ui.text("skysmapexposer.integration.bmwm_menu_publish_tip"),
+                ) { parent ->
+                    Ui.open(
+                        PublishMarkerScreen(
+                            parent = parent,
+                            dimensionId = where ?: return@Entry,
+                            initialName = "",
+                            x = x.toDouble(),
+                            y = (click.y ?: WaypointRules.UNKNOWN_Y).toDouble(),
+                            z = z.toDouble(),
+                            initialType = if (bounds != null) BlueMapWebMarkersClient.PublishType.AREA else BlueMapWebMarkersClient.PublishType.POI,
+                            areaBounds = bounds,
+                        ),
+                    )
+                }
             }
             entries += clearEntry(ClearRules.Kind.OLD_SEASON, "season", Ui.text("skysmapexposer.menu.clear_old_season"), Ui.text("skysmapexposer.menu.takes_your_map_from"), busy, where)
         }

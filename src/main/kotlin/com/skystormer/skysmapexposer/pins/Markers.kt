@@ -5,6 +5,8 @@ import com.skystormer.skysmapexposer.Config
 import com.skystormer.skysmapexposer.ModTexture
 import com.skystormer.skysmapexposer.Once
 import com.skystormer.skysmapexposer.bluemap.BlueMap
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIcons
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
 import net.minecraft.resources.Identifier
 import com.google.gson.JsonObject
 import com.mojang.blaze3d.platform.NativeImage
@@ -53,6 +55,8 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
         y: Double,
         z: Double,
         val icon: String?,
+        val id: String = "",
+        val setId: String = "",
     ) : Pin(label, x, y, z)
 
     /**
@@ -68,12 +72,39 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
         fun scaled(scale: Double) = Ping(uuid, label, x * scale, y, z * scale, startedAt)
     }
 
+    /** Category of a BlueMap outline/shape/line marker for filtering and enhanced rendering. */
+    enum class OutlineKind {
+        BORDER_OR_OTHER,
+        AREA,
+        TRAIN_LINE,
+    }
+
     /**
      * @property points x and z of each corner, in order, two floats per corner.
      * @property closed whether the last corner joins back to the first.
-     * @property colour ARGB.
+     * @property colour ARGB stroke colour.
+     * @property fillColour ARGB fill colour for closed areas (0 if none).
      */
-    class Outline(val label: String, val points: FloatArray, val closed: Boolean, val colour: Int, val width: Float)
+    class Outline(
+        val label: String,
+        val points: FloatArray,
+        val closed: Boolean,
+        val colour: Int,
+        val width: Float,
+        val id: String = "",
+        val setId: String = "",
+        val setLabel: String = "",
+        val detail: String = "",
+        val fillColour: Int = 0,
+        val kind: OutlineKind = OutlineKind.BORDER_OR_OTHER,
+        val centerX: Double = 0.0,
+        val centerZ: Double = 0.0,
+    ) {
+        /** Cached ear-clipped triangle indices for [OutlineKind.AREA] fills. */
+        val triangles: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            if (closed && points.size >= 6) PolygonTriangulator.triangulate(points) else IntArray(0)
+        }
+    }
 
     class Snapshot(val points: List<Point>, val outlines: List<Outline>)
 
@@ -120,6 +151,25 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
                 }
             }
         }
+
+        /** Forces an immediate background refresh of [map]. Safe from any thread. */
+        fun force(map: String) {
+            asked.forget(map)
+            if (!reading.add(map)) return
+            asked.note(map, System.currentTimeMillis())
+            workers.execute {
+                try {
+                    read(map)
+                } finally {
+                    reading.remove(map)
+                }
+            }
+        }
+    }
+
+    /** Forces an immediate refresh of BlueMap's markers for [map] (e.g. after publishing a waypoint). */
+    fun refreshNow(map: String) {
+        markerReads.force(map)
     }
 
     /** The markers of [map], as last read. Asks again when due. Client thread. */
@@ -178,10 +228,25 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
      * is an SVG, which Minecraft cannot draw). Tried again a while after a failed download. Client thread.
      */
     fun icon(path: String?): MapPins.Picture? {
-        if (path == null || !path.endsWith(".png", ignoreCase = true)) return null
+        if (path == null) return null
+        val procedural = Config.bmWebMarkersEnabled && BlueMapWebMarkersIcons.canRender(path)
+        if (!procedural && !path.endsWith(".png", ignoreCase = true)) return null
         if (!icons.containsKey(path) && icons.size >= MAX_ICONS) return null
         val slot = icons.getOrPut(path) { IconSlot().apply { retryAt = 0 } }
-        download(slot) { blueMap.file(path) }
+        if (procedural) {
+            if (slot.picture == null && slot.image == null) {
+                BlueMapWebMarkersIcons.renderArgb(path)?.let { (w, pixels) ->
+                    val h = pixels.size / w
+                    val image = NativeImage(w, h, false)
+                    for (y in 0 until h) {
+                        for (x in 0 until w) image.setPixel(x, y, pixels[y * w + x])
+                    }
+                    slot.image = image
+                }
+            }
+        } else {
+            download(slot) { blueMap.file(path) }
+        }
         return upload(slot, path)
     }
 
@@ -272,13 +337,13 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
                     skipped++
                     continue
                 }
-                for ((_, markerElement) in markers.entrySet()) {
+                for ((markerId, markerElement) in markers.entrySet()) {
                     try {
                         val marker = markerElement.asJsonObject
                         when (marker.get("type")?.asString) {
-                            "poi" -> if (points.size < MAX_POINTS) point(setLabel, marker)?.let(points::add)
-                            "shape", "extrude" -> if (outlines.size < MAX_OUTLINES) outline(marker, "shape", closed = true)?.let(outlines::add)
-                            "line" -> if (outlines.size < MAX_OUTLINES) outline(marker, "line", closed = false)?.let(outlines::add)
+                            "poi" -> if (points.size < MAX_POINTS) point(setId, setLabel, markerId, marker)?.let(points::add)
+                            "shape", "extrude" -> if (outlines.size < MAX_OUTLINES) outline(setId, setLabel, markerId, marker, "shape", closed = true)?.let(outlines::add)
+                            "line" -> if (outlines.size < MAX_OUTLINES) outline(setId, setLabel, markerId, marker, "line", closed = false)?.let(outlines::add)
                         }
                     } catch (e: RuntimeException) {
                         skipped++
@@ -286,6 +351,7 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
                 }
             }
             byMap[map] = Snapshot(points, outlines)
+            BlueMapWebMarkersIntegration.noteMarkers(points, outlines)
             if (skipped > 0) warnings.warn("skipped:$map", "Left out {} BlueMap marker(s) on {} that could not be read", skipped, map)
         } catch (e: Exception) {
             // Said once per map, not on every refresh; the markers already shown stay. Not on leaving.
@@ -293,7 +359,7 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
         }
     }
 
-    private fun point(set: String, marker: JsonObject): Point? {
+    private fun point(setId: String, set: String, id: String, marker: JsonObject): Point? {
         val position = marker.getAsJsonObject("position") ?: return null
         val x = position.get("x").asDouble
         val y = position.get("y").asDouble
@@ -302,15 +368,17 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
         return Point(
             set = set,
             label = text(marker.string("label") ?: return null),
-            detail = text(marker.string("detail") ?: ""),
+            detail = detailText(marker.string("detail") ?: ""),
             x = x,
             y = y,
             z = z,
             icon = marker.string("icon"),
+            id = id,
+            setId = setId,
         )
     }
 
-    private fun outline(marker: JsonObject, field: String, closed: Boolean): Outline? {
+    private fun outline(setId: String, setLabel: String, id: String, marker: JsonObject, field: String, closed: Boolean): Outline? {
         val corners = marker.getAsJsonArray(field) ?: return null
         if (corners.size() !in 2..MAX_CORNERS) return null
         val points = FloatArray(corners.size() * 2)
@@ -324,13 +392,40 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
         }
         val colour = lineColour(marker.getAsJsonObject("lineColor"))
         if (colour ushr 24 == 0) return null
+        val fill = optionalColour(marker.getAsJsonObject("fillColor"))
+        val label = text(marker.string("label") ?: "")
+        val detail = detailText(marker.string("detail") ?: "")
+        val kind = classifyOutline(id, setId, setLabel, label, closed, fill)
+        val (cx, cz) = PolygonTriangulator.centroid(points)
         return Outline(
-            label = text(marker.string("label") ?: ""),
+            label = label,
             points = points,
             closed = closed,
             colour = colour,
             width = (marker.get("lineWidth")?.asFloat ?: 2f).takeIf { it.isFinite() }?.coerceIn(0.5f, 16f) ?: 2f,
+            id = id,
+            setId = setId,
+            setLabel = setLabel,
+            detail = detail,
+            fillColour = fill,
+            kind = kind,
+            centerX = cx,
+            centerZ = cz,
         )
+    }
+
+    private fun classifyOutline(id: String, setId: String, setLabel: String, label: String, closed: Boolean, fillColour: Int): OutlineKind {
+        if (!closed) {
+            if (id.startsWith("train-track-") || BlueMapWebMarkersIntegration.isTrainSet(setId, setLabel)) {
+                return OutlineKind.TRAIN_LINE
+            }
+            return OutlineKind.BORDER_OR_OTHER
+        }
+        val lowerMeta = "$id $setId $setLabel $label".lowercase()
+        val looksLikeBorder = (fillColour ushr 24) == 0 && (
+            lowerMeta.contains("worldborder") || lowerMeta.contains("world border") || lowerMeta.contains("border") || lowerMeta.contains("weltgrenze")
+            )
+        return if (looksLikeBorder) OutlineKind.BORDER_OR_OTHER else OutlineKind.AREA
     }
 
     private companion object {
@@ -347,6 +442,7 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
 
         /** Read for every marker on every refresh, so made once. */
         val HTML_TAG = Regex("<[^>]*>")
+        val HTML_BREAK = Regex("""<br\s*/?>|</div\s*>|</p\s*>""", RegexOption.IGNORE_CASE)
 
         /** Field [name] as text; null if it is missing or `null`, as BlueMap writes a label it has not got. */
         fun JsonObject.string(name: String): String? = get(name)?.takeIf { !it.isJsonNull }?.asString
@@ -368,6 +464,13 @@ class Markers(private val blueMap: BlueMap, private val workers: ExecutorService
             if (!repaired.contains('�')) text = repaired
         }
         return text
+    }
+
+    /** Like [text], but preserves line breaks between HTML blocks (used for marker popups/tooltips). */
+    private fun detailText(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val withBreaks = raw.replace(HTML_BREAK, "\n")
+        return withBreaks.lines().map(::text).filter { it.isNotBlank() }.joinToString("\n")
     }
 }
 
@@ -422,6 +525,12 @@ internal fun shrinkIcon(image: BufferedImage): BufferedImage {
 /** BlueMap's `lineColor` (r, g, b 0–255, a 0–1) as ARGB; red if there is none. */
 internal fun lineColour(c: JsonObject?): Int {
     c ?: return 0xFFFF0000.toInt()
+    return optionalColour(c)
+}
+
+/** BlueMap colour object (r, g, b 0–255, a 0–1) as ARGB, or 0 if null. */
+internal fun optionalColour(c: JsonObject?): Int {
+    c ?: return 0
     val alpha = ((c.get("a")?.asFloat ?: 1f) * 255).toInt().coerceIn(0, 255)
     // Each clamped, as a value like 300 would otherwise spill into the next colour.
     fun channel(name: String) = c.get(name).asInt.coerceIn(0, 255)

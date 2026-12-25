@@ -5,6 +5,8 @@ import com.skystormer.skysmapexposer.Config
 import com.skystormer.skysmapexposer.MapExposerClient
 import com.skystormer.skysmapexposer.MapMods
 import com.skystormer.skysmapexposer.Ui
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIcons
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
 import com.skystormer.skysmapexposer.waypoints.WaypointRules
 import net.minecraft.client.Minecraft
 import java.text.Normalizer
@@ -31,11 +33,13 @@ object MarkerFilter {
     private val COLOUR_CODE = Regex("§.")
     private val SPACES = Regex("\\s+")
 
-    /** What something on the map is, by its icon for a marker. */
+    /** What something on the map is, by its icon for a marker or kind for an outline. */
     enum class Kind(private val key: String, private val tipKey: String, val waypoint: Boolean = false) {
         SHOP("skysmapexposer.find.shops", "skysmapexposer.find.shops_tip"),
         BANNER("skysmapexposer.find.banners", "skysmapexposer.find.banners_tip"),
         MARKER("skysmapexposer.find.markers", "skysmapexposer.find.markers_tip"),
+        TRAIN("skysmapexposer.find.trains", "skysmapexposer.find.trains_tip"),
+        AREA("skysmapexposer.find.areas", "skysmapexposer.find.areas_tip"),
         WAYPOINT("skysmapexposer.find.waypoints", "skysmapexposer.find.waypoints_tip", waypoint = true),
         TEMPORARY("skysmapexposer.find.temporary", "skysmapexposer.find.temporary_tip", waypoint = true),
         DEATH("skysmapexposer.find.deaths", "skysmapexposer.find.deaths_tip", waypoint = true),
@@ -78,15 +82,28 @@ object MarkerFilter {
 
     fun ofWaypoint(colour: Int): Dye = BY_WAYPOINT_COLOUR[colour.coerceIn(0, BY_WAYPOINT_COLOUR.lastIndex)]
 
+    /** The [Dye] whose RGB is nearest [rgb] (0xRRGGBB). */
+    fun nearestDye(rgb: Int): Dye {
+        val r = (rgb shr 16) and 0xFF
+        val g = (rgb shr 8) and 0xFF
+        val b = rgb and 0xFF
+        return Dye.entries.minBy { dye ->
+            val dr = r - ((dye.rgb shr 16) and 0xFF)
+            val dg = g - ((dye.rgb shr 8) and 0xFF)
+            val db = b - (dye.rgb and 0xFF)
+            dr * dr + dg * dg + db * db
+        }
+    }
+
     /**
-     * A marker or waypoint, as the filter and the list see it: at block ([x], [y], [z]) of
+     * A marker, outline or waypoint, as the filter and the list see it: at block ([x], [y], [z]) of
      * [dimension], [y] null where the map does not know it. [dye] is null for a marker with no
-     * colour of its own (a shop, spawn); [point] is the BlueMap marker, null for a waypoint. Waypoints
-     * are read again each second: two are the same if all of this is.
+     * colour of its own (a shop, spawn); [point] is the BlueMap marker, [outline] the area/train line.
      */
     data class Item(
         val name: String, val set: String, val x: Int, val y: Int?, val z: Int, val kind: Kind, val dye: Dye?, val dimension: String,
         val point: Markers.Point? = null,
+        val outline: Markers.Outline? = null,
     ) {
         /** What the search looks in: name, set and coordinates, [plain]. */
         internal val searched: String by lazy(LazyThreadSafetyMode.NONE) { plain("$name $set $x ${y ?: ""} $z") }
@@ -156,24 +173,47 @@ object MarkerFilter {
 
     // ---- what there is ----
 
-    /** What kind of marker [point] is, by its icon: BlueMap's shop sign, a banner of some colour, or anything else. */
+    /** What kind of marker [point] is, by its icon/set: train station, shop sign, banner, or generic marker. */
     fun kindOf(point: Markers.Point): Kind = when {
+        BlueMapWebMarkersIcons.isStationIcon(point.icon) || BlueMapWebMarkersIntegration.isTrainSet(point.setId, point.set) -> Kind.TRAIN
         WaypointRules.iconName(point) == "shop" -> Kind.SHOP
         dyeOf(point) != null -> Kind.BANNER
         else -> Kind.MARKER
     }
 
-    /** The colour of a banner marker; null for one whose icon is not a banner. */
-    fun dyeOf(point: Markers.Point): Dye? = DYES[WaypointRules.iconName(point)]
+    /** The colour of a banner marker, or the nearest dye colour for a procedural BlueMap Web Markers icon. */
+    fun dyeOf(point: Markers.Point): Dye? =
+        DYES[WaypointRules.iconName(point)] ?: BlueMapWebMarkersIcons.primaryRgb(point.icon)?.let(::nearestDye)
 
     private val DYES = Dye.entries.associateBy { it.name.lowercase().replace("_", "") }
 
     fun itemOf(point: Markers.Point, dimension: String) =
         Item(point.label, point.set, point.blockX, point.blockY, point.blockZ, kindOf(point), dyeOf(point), dimension, point)
 
+    /** Converts an area or train-line [outline] into a filterable [Item]; returns null for world borders. */
+    fun itemOf(outline: Markers.Outline, dimension: String): Item? {
+        val kind = when (outline.kind) {
+            Markers.OutlineKind.AREA -> Kind.AREA
+            Markers.OutlineKind.TRAIN_LINE -> Kind.TRAIN
+            Markers.OutlineKind.BORDER_OR_OTHER -> return null
+        }
+        val rgb = (if (outline.fillColour ushr 24 > 0 && kind == Kind.AREA) outline.fillColour else outline.colour) and 0xFFFFFF
+        return Item(
+            name = outline.label.ifBlank { kind.label },
+            set = outline.setLabel,
+            x = floor(outline.centerX).toInt(),
+            y = null,
+            z = floor(outline.centerZ).toInt(),
+            kind = kind,
+            dye = nearestDye(rgb),
+            dimension = dimension,
+            outline = outline,
+        )
+    }
+
     private class Waypoints(val readAt: Long, val items: List<Item>, val spots: Set<Long>)
-    private class Marked(val points: List<Markers.Point>, val items: List<Item>)
-    private class Items(val points: List<Markers.Point>?, val waypoints: Waypoints, val all: List<Item>)
+    private class Marked(val points: List<Markers.Point>, val outlines: List<Markers.Outline>?, val items: List<Item>)
+    private class Items(val points: List<Markers.Point>?, val outlines: List<Markers.Outline>?, val waypoints: Waypoints, val all: List<Item>)
     private class Matched(val from: Items, val stamp: Stamp?, val near: Pair<Int, Int>?, val items: List<Item>)
 
     private val waypoints = HashMap<String, Waypoints>()
@@ -191,18 +231,35 @@ object MarkerFilter {
 
     /** [points] of [dimension] as items, made once for each list BlueMap gives: your waypoints are read far more often. */
     internal fun markersOf(points: List<Markers.Point>, dimension: String): List<Item> {
-        markers[dimension]?.let { if (it.points === points) return it.items }
-        return points.map { itemOf(it, dimension) }.also { markers[dimension] = Marked(points, it) }
+        markers[dimension]?.let { if (it.points === points && it.outlines == null) return it.items }
+        return points.map { itemOf(it, dimension) }.also { markers[dimension] = Marked(points, null, it) }
+    }
+
+    private fun markersAndOutlinesOf(points: List<Markers.Point>, outlines: List<Markers.Outline>?, dimension: String): List<Item> {
+        markers[dimension]?.let { if (it.points === points && it.outlines === outlines) return it.items }
+        val built = ArrayList<Item>(points.size + (outlines?.size ?: 0))
+        points.mapTo(built) { itemOf(it, dimension) }
+        if (outlines != null && Config.bmWebMarkersEnabled) {
+            for (outline in outlines) {
+                if (outline.kind == Markers.OutlineKind.AREA && !Config.bmWebMarkersShowAreas) continue
+                if (outline.kind == Markers.OutlineKind.TRAIN_LINE && !Config.bmWebMarkersShowTrains) continue
+                itemOf(outline, dimension)?.let(built::add)
+            }
+        }
+        return built.also { markers[dimension] = Marked(points, outlines, it) }
     }
 
     /** Every marker shown and waypoint of yours in [dimension], filter or not. */
     fun all(dimension: String): List<Item> = itemsIn(dimension).all
 
     private fun itemsIn(dimension: String): Items {
-        val points = MapPins.snapshot(dimension)?.points
+        val snapshot = MapPins.snapshot(dimension)
+        val points = snapshot?.points
+        val outlines = snapshot?.outlines
         val waypoints = waypointsIn(dimension)
-        items[dimension]?.let { if (it.points === points && it.waypoints === waypoints) return it }
-        return Items(points, waypoints, points?.let { markersOf(it, dimension) }.orEmpty() + waypoints.items).also { items[dimension] = it }
+        items[dimension]?.let { if (it.points === points && it.outlines === outlines && it.waypoints === waypoints) return it }
+        val markerItems = points?.let { markersAndOutlinesOf(it, outlines, dimension) }.orEmpty()
+        return Items(points, outlines, waypoints, markerItems + waypoints.items).also { items[dimension] = it }
     }
 
     /** What the filter lets in of [dimension], nearest first, by name where you have no distance. */
@@ -236,13 +293,38 @@ object MarkerFilter {
         return Stamp(rules, near, if (rules.unsaved) waypointsIn(dimension).spots else null)
     }
 
-    /** [points] of [dimension] that the filter lets in. */
+    /** [points] of [dimension] that the filter (and BlueMap Web Markers toggles) let in. */
     fun filter(points: List<Markers.Point>, dimension: String): List<Markers.Point> {
+        val hideTrains = Config.bmWebMarkersEnabled && !Config.bmWebMarkersShowTrains
         val rules = rules
-        if (!rules.active) return points
-        val you = you(dimension)
+        if (!rules.active && !hideTrains) return points
+        val you = if (rules.active) you(dimension) else null
         val saved = if (rules.unsaved) waypointsIn(dimension).spots else emptySet()
-        return points.filter { rules.matches(itemOf(it, dimension), you, saved) }
+        return points.filter { point ->
+            val item = itemOf(point, dimension)
+            if (hideTrains && item.kind == Kind.TRAIN) return@filter false
+            !rules.active || rules.matches(item, you, saved)
+        }
+    }
+
+    /**
+     * [outlines] of [dimension] allowed by BlueMap Web Markers toggles and the active [rules].
+     * World borders ([Markers.OutlineKind.BORDER_OR_OTHER]) are always kept visible.
+     */
+    fun filterOutlines(outlines: List<Markers.Outline>, dimension: String): List<Markers.Outline> {
+        val hideAreas = Config.bmWebMarkersEnabled && !Config.bmWebMarkersShowAreas
+        val hideTrains = Config.bmWebMarkersEnabled && !Config.bmWebMarkersShowTrains
+        val rules = rules
+        if (!rules.active && !hideAreas && !hideTrains) return outlines
+        val you = if (rules.within > 0) you(dimension) else null
+        val saved = if (rules.unsaved) waypointsIn(dimension).spots else emptySet()
+        return outlines.filter { outline ->
+            if (hideAreas && outline.kind == Markers.OutlineKind.AREA) return@filter false
+            if (hideTrains && outline.kind == Markers.OutlineKind.TRAIN_LINE) return@filter false
+            if (!rules.active) return@filter true
+            val item = itemOf(outline, dimension) ?: return@filter true
+            rules.matches(item, you, saved)
+        }
     }
 
     // Every waypoint is asked about every frame, so the answers are kept until the filter or your

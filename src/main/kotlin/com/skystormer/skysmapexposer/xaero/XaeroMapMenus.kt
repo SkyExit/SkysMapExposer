@@ -9,7 +9,10 @@ import com.skystormer.skysmapexposer.MapMenu
 import com.skystormer.skysmapexposer.MapMods
 import com.skystormer.skysmapexposer.sharing.ShareFormat
 import com.skystormer.skysmapexposer.gui.ShareScreen
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.PublishMarkerScreen
 import com.skystormer.skysmapexposer.mixin.menu.RightClickOptionAccess
+import com.skystormer.skysmapexposer.waypoints.WaypointRules
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.resources.ResourceKey
@@ -79,6 +82,23 @@ object XaeroMapMenus {
             val (dimension, shared) = XaeroWaypoints.shareable(waypoint.original) ?: return@guard
             options[at] = option(Ui.text("skysmapexposer.menu.share"), at, target) { parent ->
                 Ui.open(ShareScreen.forWaypoint(parent, dimension, shared))
+            }
+            if (BlueMapWebMarkersIntegration.canPublish(dimension)) {
+                options.add(
+                    option(Ui.text("skysmapexposer.integration.bmwm_menu_publish"), options.size, target) { parent ->
+                        Ui.open(
+                            PublishMarkerScreen(
+                                parent = parent,
+                                dimensionId = dimension,
+                                initialName = shared.name,
+                                x = shared.x.toDouble(),
+                                y = if (shared.yIncluded) shared.y.toDouble() else WaypointRules.UNKNOWN_Y.toDouble(),
+                                z = shared.z.toDouble(),
+                                initialColorHex = PublishMarkerScreen.hexFromWaypointColour(shared.color),
+                            ),
+                        )
+                    },
+                )
             }
         }
     }

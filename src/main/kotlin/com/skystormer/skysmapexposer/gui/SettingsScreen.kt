@@ -20,6 +20,9 @@ import com.skystormer.skysmapexposer.SettingsCheck
 import com.skystormer.skysmapexposer.tiles.TileCache
 import com.skystormer.skysmapexposer.Ui
 import com.skystormer.skysmapexposer.background
+import com.skystormer.skysmapexposer.integration.IntegrationSettingsUi
+import com.skystormer.skysmapexposer.integration.Integrations
+import com.skystormer.skysmapexposer.integration.MapExposerIntegration
 import com.skystormer.skysmapexposer.serverdata.ServerData
 import com.skystormer.skysmapexposer.serverdata.Sources
 import com.skystormer.skysmapexposer.terrain.FillTarget
@@ -111,6 +114,7 @@ object SettingsScreen {
             farTerrainTab()
             storageTab()
             chatTab()
+            integrationsTab()
             config.setSavingRunnable { save() }
             screen = config.build()
             return screen
@@ -490,17 +494,6 @@ object SettingsScreen {
                 Config.FAR_MODS.map { TicksEntry.Tick(it, it in installedFar, it in Config.farTerrain) },
             )
             +group("skysmapexposer.settings.in_use_now", true) { +StatusEntry({ SourceLines.text(Sources.now) }) }
-            +group("skysmapexposer.settings.server_data_group", true) {
-                +hint("skysmapexposer.settings.server_data_intro")
-                +toggle("skysmapexposer.settings.server_data", "skysmapexposer.settings.server_data_tip", "serverData")
-                // How far to ask the server for land, in chunks. The far end is all it sends.
-                +steps(
-                    "skysmapexposer.settings.server_data_distance", "skysmapexposer.settings.server_data_distance_tip", "serverDataDistance",
-                    choices(Config.SERVER_DISTANCES, edits["serverDataDistance"]),
-                ) { if (it == 0) Ui.text("skysmapexposer.settings.server_data_furthest") else Ui.plural("skysmapexposer.settings.chunks", it) }
-                +StatusEntry({ ServerData.limitStatus() })
-                +StatusEntry({ ServerData.status() })
-            }
             +group("skysmapexposer.settings.live_sync_group", Config.anyLiveSync) {
                 +hint("skysmapexposer.settings.live_sync_intro")
                 +toggle("skysmapexposer.settings.far_live_sync", "skysmapexposer.settings.far_live_sync_tip", "farLiveSync")
@@ -729,6 +722,48 @@ object SettingsScreen {
             +StatusEntry({ declinedNote })
         }
 
+        // ---- Integrations ----
+
+        private fun integrationsTab() = tab("skysmapexposer.settings.integrations_tab") {
+            +hint("skysmapexposer.settings.integrations_intro")
+            val detected = Integrations.detected()
+            val supported = Integrations.notDetected()
+
+            +StatusEntry({ Ui.text("skysmapexposer.settings.integrations_detected", detected.size) }, StatusEntry.SECTION)
+            if (detected.isEmpty()) {
+                +StatusEntry({ Ui.text("skysmapexposer.settings.integrations_none_detected") })
+            } else {
+                for (integration in detected) {
+                    +integrationGroup(integration, expanded = integration.hasSettings)
+                }
+            }
+
+            +StatusEntry({ Ui.text("skysmapexposer.settings.integrations_supported", supported.size) }, StatusEntry.SECTION)
+            if (supported.isEmpty()) {
+                +StatusEntry({ Ui.text("skysmapexposer.settings.integrations_all_detected") })
+            } else {
+                for (integration in supported) {
+                    +integrationGroup(integration, expanded = false)
+                }
+            }
+        }
+
+        private fun integrationGroup(integration: MapExposerIntegration, expanded: Boolean): AbstractConfigListEntry<*> {
+            val title = Ui.text("skysmapexposer.integration.header", integration.displayName, Ui.text(integration.kind.key))
+            val ui = IntegrationSettingsUi(parent, { screen }, entries, edits) { tip(it) }
+            Log.guarded("Could not build settings UI for integration '${integration.id}'") {
+                integration.buildSettings(ui)
+            }
+            return group(Component.literal(title), expanded) {
+                +StatusEntry({ integration.description }, StatusEntry.HINT)
+                integration.url?.let { url ->
+                    +StatusEntry({ url })
+                }
+                +StatusEntry({ integration.statusLine().orEmpty() })
+                ui.entries.forEach { +it }
+            }
+        }
+
         // ---- Saving ----
 
         /** **Save**, after each entry has put its value into [edits]: puts into effect what was changed, and starts the server again only if its own settings changed. */
@@ -742,6 +777,7 @@ object SettingsScreen {
             // A failed save would otherwise be lost at the next restart without a word.
             BackupLimit.look()
             if (!Config.trySave()) Ui.tell(Ui.text("skysmapexposer.chat.settings_save_failed"))
+            Integrations.settingsSaved()
             // Start again, as if just joined, only if what this server's session is built on changed:
             // that drops every tile, marker and icon in memory. Everything else is read as it is drawn.
             val serverAfter = connectedAddress?.let(Config::serverFor)?.let(SettingsCheck::serverKey)

@@ -9,6 +9,9 @@ import com.skystormer.skysmapexposer.OtherDimensionCoords
 import com.skystormer.skysmapexposer.Ui
 import com.skystormer.skysmapexposer.gui.MapPanels
 import com.skystormer.skysmapexposer.gui.ShareScreen
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.PublishMarkerScreen
+import com.skystormer.skysmapexposer.waypoints.WaypointRules
 import journeymap.api.v2.client.event.FullscreenRenderEvent
 import journeymap.api.v2.client.event.PopupMenuEvent
 import journeymap.api.v2.client.fullscreen.IFullscreen
@@ -77,6 +80,22 @@ internal object JourneyMapMapMenus {
         event.popupMenu.addMenuItem(Ui.text("skysmapexposer.menu.share")) {
             val shared = JourneyMapWaypoints.shareable(waypoint, dimension)
             Ui.open(ShareScreen.forWaypoint(map.screen, dimension, shared))
+        }
+        if (BlueMapWebMarkersIntegration.canPublish(dimension)) {
+            event.popupMenu.addMenuItem(Ui.text("skysmapexposer.integration.bmwm_menu_publish")) {
+                val shared = JourneyMapWaypoints.shareable(waypoint, dimension)
+                Ui.open(
+                    PublishMarkerScreen(
+                        parent = map.screen,
+                        dimensionId = dimension,
+                        initialName = shared.name,
+                        x = shared.x.toDouble(),
+                        y = if (shared.yIncluded) shared.y.toDouble() else WaypointRules.UNKNOWN_Y.toDouble(),
+                        z = shared.z.toDouble(),
+                        initialColorHex = PublishMarkerScreen.hexFromWaypointColour(shared.color),
+                    ),
+                )
+            }
         }
     }
 

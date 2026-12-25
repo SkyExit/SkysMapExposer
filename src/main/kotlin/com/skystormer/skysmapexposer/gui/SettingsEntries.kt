@@ -162,7 +162,7 @@ internal abstract class SettingsEntries(parent: Screen?) {
         val EXPERIMENTAL = setOf(
             "skysmapexposer.settings.sea_floor", "skysmapexposer.settings.far_heads",
             "skysmapexposer.settings.download_quality", "skysmapexposer.settings.detailed_look",
-            "skysmapexposer.settings.server_data_group", "skysmapexposer.settings.live_sync_group", "skysmapexposer.settings.far_terrain",
+            "skysmapexposer.settings.live_sync_group", "skysmapexposer.settings.far_terrain",
         )
         const val TIP_WIDTH = 220
     }

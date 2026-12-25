@@ -417,7 +417,9 @@ class Session private constructor(server: Config.Server, val records: ServerReco
             if (server != null && Config.normalise(server.addresses.first()) == MapExposerClient.SINGLE_PLAYER) tellOfOldSinglePlayerFolder(folder)
             // What a write killed with the game last time left behind ([SafeFiles]), off the client thread.
             background("SkysMapExposer leftovers") { SafeFiles.clearLeftovers(folder) }
-            if (server != null) current = Session(server, records)
+            if (server != null) current = Session(server, records).also {
+                com.skystormer.skysmapexposer.integration.Integrations.sessionStarted(it)
+            }
         }
 
         /** This mod's folder of [server], which has at least one address. Client thread. */

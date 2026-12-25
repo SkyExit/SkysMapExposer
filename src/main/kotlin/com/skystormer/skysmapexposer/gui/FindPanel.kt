@@ -4,6 +4,7 @@ import com.skystormer.skysmapexposer.Config
 import com.skystormer.skysmapexposer.MapMods
 import com.skystormer.skysmapexposer.Ui
 import com.skystormer.skysmapexposer.VersionCompat
+import com.skystormer.skysmapexposer.integration.bmwebmarkers.BlueMapWebMarkersIntegration
 import com.skystormer.skysmapexposer.pins.MapPins
 import com.skystormer.skysmapexposer.pins.MarkerFilter
 import com.skystormer.skysmapexposer.pins.MarkerFilter.Dye
@@ -62,8 +63,18 @@ class FindPanel(screen: Screen) : SearchPanel(
     /** White even when not picked, which most are: grey is hard to read over snow. */
     private fun chip(label: String, tip: String, on: Boolean, press: () -> Unit) = Chip(label, tip, on, lit = true, press = press)
 
-    private fun kinds(): List<Chip> = Kind.entries.map { kind ->
-        chip(kind.label, kind.tip, kind in rules.kinds) { change(rules.copy(kinds = MarkerFilter.toggled(rules.kinds, kind))) }
+    private fun kinds(): List<Chip> {
+        val dim = dimension()
+        val items = dim?.let(MarkerFilter::all).orEmpty()
+        val showIntegrationKinds = BlueMapWebMarkersIntegration.isDetected() ||
+            Kind.TRAIN in rules.kinds || Kind.AREA in rules.kinds ||
+            items.any { it.kind == Kind.TRAIN || it.kind == Kind.AREA }
+        val visibleKinds = Kind.entries.filter { kind ->
+            showIntegrationKinds || (kind != Kind.TRAIN && kind != Kind.AREA)
+        }
+        return visibleKinds.map { kind ->
+            chip(kind.label, kind.tip, kind in rules.kinds) { change(rules.copy(kinds = MarkerFilter.toggled(rules.kinds, kind))) }
+        }
     }
 
     private fun more(): List<Chip> = listOfNotNull(
@@ -245,8 +256,21 @@ class FindPanel(screen: Screen) : SearchPanel(
 
         fun coordinates(item: MarkerFilter.Item): String = listOfNotNull(item.x, item.y, item.z).joinToString()
 
-        /** [item]'s BlueMap icon, or its colour as a square, [size] across at ([x], [y]). */
+        /** [item]'s BlueMap icon, mini area/train preview, or its colour as a square, [size] across at ([x], [y]). */
         fun picture(graphics: GuiGraphicsExtractor, item: MarkerFilter.Item, x: Int, y: Int, size: Int) {
+            if (item.outline != null) {
+                val rgb = (item.outline.colour and 0xFFFFFF) or OPAQUE
+                if (item.kind == Kind.TRAIN) {
+                    val mid = y + size / 2
+                    graphics.fill(x, mid - 2, x + size, mid + 2, 0xFF111827.toInt())
+                    graphics.fill(x + 1, mid - 1, x + size - 1, mid + 1, rgb)
+                } else {
+                    val fillRgb = (if (item.outline.fillColour ushr 24 > 0) item.outline.fillColour else item.outline.colour) and 0xFFFFFF
+                    graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, rgb)
+                    graphics.fill(x + 2, y + 2, x + size - 2, y + size - 2, (0xAA000000.toInt()) or fillRgb)
+                }
+                return
+            }
             val icon = item.point?.let(MapPins::picture)
             if (icon == null) {
                 graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, OPAQUE)

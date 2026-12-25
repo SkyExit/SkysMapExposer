@@ -178,39 +178,150 @@ object Outlines {
         minZ: Double,
         maxZ: Double,
     ) {
+        val fillOpacity = if (Config.bmWebMarkersEnabled) Config.bmWebMarkersAreaFillOpacity / 100f else 0f
+        val enhancedTrains = Config.bmWebMarkersEnabled && Config.bmWebMarkersEnhancedTrains
+
+        // Pass 1: filled polygons for Area claims/regions so borders and train lines stay cleanly on top.
+        if (fillOpacity > 0f) {
+            for (outline in outlines) {
+                if (outline.kind != Markers.OutlineKind.AREA || !outline.closed) continue
+                val p = outline.points
+                val triangles = outline.triangles
+                if (triangles.isEmpty()) continue
+                var outside = true
+                for (k in 0 until p.size step 2) {
+                    val x = p[k]
+                    val z = p[k + 1]
+                    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
+                        outside = false
+                        break
+                    }
+                }
+                if (outside && !overlapsViewport(p, minX, maxX, minZ, maxZ)) continue
+                val rawFill = if (outline.fillColour ushr 24 > 0) outline.fillColour else ((0x50 shl 24) or (outline.colour and 0xFFFFFF))
+                val a = ((rawFill ushr 24) / 255f) * fillOpacity
+                if (a <= 0.005f) continue
+                val red = ((rawFill shr 16) and 0xFF) / 255f
+                val green = ((rawFill shr 8) and 0xFF) / 255f
+                val blue = (rawFill and 0xFF) / 255f
+                var i = 0
+                while (i + 2 < triangles.size) {
+                    val i0 = triangles[i] * 2
+                    val i1 = triangles[i + 1] * 2
+                    val i2 = triangles[i + 2] * 2
+                    val ax = p[i0] - originX
+                    val az = p[i0 + 1] - originZ
+                    val bx = p[i1] - originX
+                    val bz = p[i1 + 1] - originZ
+                    val cx = p[i2] - originX
+                    val cz = p[i2 + 1] - originZ
+                    buffer.addVertex(matrix, ax, az, 0f).setColor(red, green, blue, a)
+                    buffer.addVertex(matrix, bx, bz, 0f).setColor(red, green, blue, a)
+                    buffer.addVertex(matrix, cx, cz, 0f).setColor(red, green, blue, a)
+                    buffer.addVertex(matrix, cx, cz, 0f).setColor(red, green, blue, a)
+                    i += 3
+                }
+            }
+        }
+
+        // Pass 2: dark casing underneath U-Bahn / train lines for high contrast over any terrain.
+        if (enhancedTrains) {
+            val cr = 0x11 / 255f
+            val cg = 0x18 / 255f
+            val cb = 0x27 / 255f
+            val ca = 0xE0 / 255f
+            for (outline in outlines) {
+                if (outline.kind != Markers.OutlineKind.TRAIN_LINE) continue
+                drawStroke(
+                    buffer, matrix, outline, (outline.width + 2.5f) * blocksPerUnit * 0.5f,
+                    cr, cg, cb, ca, originX, originZ, minX, maxX, minZ, maxZ, drawJoints = true,
+                )
+            }
+        }
+
+        // Pass 3: primary strokes for borders, areas, and vibrant train lines on top of casings.
         for (outline in outlines) {
-            val p = outline.points
-            val corners = p.size / 2
-            val half = outline.width * blocksPerUnit * 0.5f
             val a = (outline.colour ushr 24) / 255f
             val red = ((outline.colour shr 16) and 0xFF) / 255f
             val green = ((outline.colour shr 8) and 0xFF) / 255f
             val blue = (outline.colour and 0xFF) / 255f
-            val segments = if (outline.closed) corners else corners - 1
-            for (i in 0 until segments) {
-                val j = (i + 1) % corners
-                val x1 = p[i * 2]
-                val z1 = p[i * 2 + 1]
-                val x2 = p[j * 2]
-                val z2 = p[j * 2 + 1]
-                if (maxOf(x1, x2) < minX || minOf(x1, x2) > maxX || maxOf(z1, z2) < minZ || minOf(z1, z2) > maxZ) continue
-                val dx = x2 - x1
-                val dz = z2 - z1
-                val length = sqrt(dx * dx + dz * dz)
-                if (length < 1e-3f) continue
-                // Widened sideways, and lengthened by half the width at each end so corners meet.
-                val nx = -dz / length * half
-                val nz = dx / length * half
-                val ex = dx / length * half
-                val ez = dz / length * half
-                val ax = x1 - ex - originX
-                val az = z1 - ez - originZ
-                val bx = x2 + ex - originX
-                val bz = z2 + ez - originZ
-                buffer.addVertex(matrix, ax + nx, az + nz, 0f).setColor(red, green, blue, a)
-                buffer.addVertex(matrix, bx + nx, bz + nz, 0f).setColor(red, green, blue, a)
-                buffer.addVertex(matrix, bx - nx, bz - nz, 0f).setColor(red, green, blue, a)
-                buffer.addVertex(matrix, ax - nx, az - nz, 0f).setColor(red, green, blue, a)
+            val isTrain = enhancedTrains && outline.kind == Markers.OutlineKind.TRAIN_LINE
+            val width = if (isTrain) maxOf(outline.width, 3.0f) else outline.width
+            drawStroke(
+                buffer, matrix, outline, width * blocksPerUnit * 0.5f,
+                red, green, blue, a, originX, originZ, minX, maxX, minZ, maxZ, drawJoints = isTrain,
+            )
+        }
+    }
+
+    private fun overlapsViewport(p: FloatArray, minX: Double, maxX: Double, minZ: Double, maxZ: Double): Boolean {
+        var pMinX = Float.POSITIVE_INFINITY
+        var pMaxX = Float.NEGATIVE_INFINITY
+        var pMinZ = Float.POSITIVE_INFINITY
+        var pMaxZ = Float.NEGATIVE_INFINITY
+        for (k in 0 until p.size step 2) {
+            val x = p[k]
+            val z = p[k + 1]
+            if (x < pMinX) pMinX = x
+            if (x > pMaxX) pMaxX = x
+            if (z < pMinZ) pMinZ = z
+            if (z > pMaxZ) pMaxZ = z
+        }
+        return pMaxX >= minX && pMinX <= maxX && pMaxZ >= minZ && pMinZ <= maxZ
+    }
+
+    private fun drawStroke(
+        buffer: VertexConsumer,
+        matrix: Matrix4f,
+        outline: Markers.Outline,
+        half: Float,
+        red: Float,
+        green: Float,
+        blue: Float,
+        a: Float,
+        originX: Int,
+        originZ: Int,
+        minX: Double,
+        maxX: Double,
+        minZ: Double,
+        maxZ: Double,
+        drawJoints: Boolean,
+    ) {
+        val p = outline.points
+        val corners = p.size / 2
+        val segments = if (outline.closed) corners else corners - 1
+        for (i in 0 until segments) {
+            val j = (i + 1) % corners
+            val x1 = p[i * 2]
+            val z1 = p[i * 2 + 1]
+            val x2 = p[j * 2]
+            val z2 = p[j * 2 + 1]
+            if (maxOf(x1, x2) < minX || minOf(x1, x2) > maxX || maxOf(z1, z2) < minZ || minOf(z1, z2) > maxZ) continue
+            val dx = x2 - x1
+            val dz = z2 - z1
+            val length = sqrt(dx * dx + dz * dz)
+            if (length < 1e-3f) continue
+            // Widened sideways, and lengthened by half the width at each end so corners meet.
+            val nx = -dz / length * half
+            val nz = dx / length * half
+            val ex = dx / length * half
+            val ez = dz / length * half
+            val ax = x1 - ex - originX
+            val az = z1 - ez - originZ
+            val bx = x2 + ex - originX
+            val bz = z2 + ez - originZ
+            buffer.addVertex(matrix, ax + nx, az + nz, 0f).setColor(red, green, blue, a)
+            buffer.addVertex(matrix, bx + nx, bz + nz, 0f).setColor(red, green, blue, a)
+            buffer.addVertex(matrix, bx - nx, bz - nz, 0f).setColor(red, green, blue, a)
+            buffer.addVertex(matrix, ax - nx, az - nz, 0f).setColor(red, green, blue, a)
+            if (drawJoints && i > 0) {
+                val jx = x1 - originX
+                val jz = z1 - originZ
+                val r = half * 0.92f
+                buffer.addVertex(matrix, jx - r, jz - r, 0f).setColor(red, green, blue, a)
+                buffer.addVertex(matrix, jx - r, jz + r, 0f).setColor(red, green, blue, a)
+                buffer.addVertex(matrix, jx + r, jz + r, 0f).setColor(red, green, blue, a)
+                buffer.addVertex(matrix, jx + r, jz - r, 0f).setColor(red, green, blue, a)
             }
         }
     }
