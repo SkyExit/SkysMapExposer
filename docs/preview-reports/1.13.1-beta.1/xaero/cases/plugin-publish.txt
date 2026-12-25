@@ -1,0 +1,37 @@
+press Veröffentlichen
+wait 2
+screenshot
+widgets
+close
+wait 1
+screenshot
+wait 1
+settings
+wait 1
+press Integrationen
+moveto 30 180
+wait 1
+screenshot
+moveto 730 510
+wheel -6
+wait 0.8
+screenshot
+close
+wait 1
+key key.keyboard.m
+wait 1
+bounds
+moveto 180 245
+button left down
+button left up
+type Preview-Test
+wait 1
+moveto 1000 620
+screenshot
+wait 1
+moveto 748 247
+button left down
+button left up
+wait 1
+close
+wait 1

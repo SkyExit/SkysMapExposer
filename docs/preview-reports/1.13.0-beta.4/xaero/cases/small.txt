@@ -1,0 +1,50 @@
+fpslog on
+settings
+wait 1
+press Spieler
+moveto 65 146
+wait 1
+screenshot
+press Live-Karte
+wait 0.6
+screenshot
+press Downloads
+wait 1
+screenshot
+press Server
+wait 0.6
+moveto 430 470
+wheel -4
+wait 1
+screenshot
+close
+wait 1
+key key.keyboard.m
+wait 2
+moveto 855 470
+screenshot
+moveto 100 391
+button left down
+button left up
+wait 1
+screenshot
+close
+wait 1
+window 1280 800
+guiscale 2
+wait 2
+key key.keyboard.m
+wait 2
+boxes
+bounds
+screenshot
+wait 1
+boxset |Shops
+boxes
+wait 1
+screenshot
+wait 1
+close
+wait 1
+fpslog off
+wait 1

@@ -1,0 +1,35 @@
+settings
+wait 1
+press Integrationen
+moveto 56 189
+wait 1
+screenshot
+moveto 65 487
+button left down
+button left up
+wait 1
+screenshot
+moveto 720 530
+wheel -8
+wait 1
+screenshot
+boxes
+widgets
+close
+wait 1
+key key.keyboard.m
+mapzoom 3
+wait 2
+moveto 1000 570
+screenshot
+bounds
+moveto 184 247
+button left down
+button left up
+type Shops
+wait 1
+screenshot
+boxes
+bounds
+close
+wait 1

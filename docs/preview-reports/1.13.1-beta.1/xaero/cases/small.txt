@@ -1,0 +1,53 @@
+fpslog on
+key key.keyboard.m
+wait 2
+moveto 780 580
+screenshot
+mapzoom 0.16
+wait 4
+screenshot
+moveto 172 225
+button left down
+button left up
+wait 1
+bounds
+screenshot
+wait 4
+close
+wait 1
+window 960 720
+guiscale 3
+wait 2
+settings
+wait 1
+press Spieler
+moveto 70 160
+wait 1
+screenshot
+press Live-Karte
+wait 0.6
+screenshot
+press Downloads
+wait 1
+screenshot
+press Server
+wait 0.6
+screenshot
+moveto 430 470
+wheel -4
+wait 1
+screenshot
+close
+wait 1
+key key.keyboard.m
+wait 2
+bounds
+moveto 855 470
+screenshot
+close
+wait 1
+window 1280 800
+guiscale 2
+wait 2
+fpslog off
+wait 1

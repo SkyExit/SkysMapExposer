@@ -1,0 +1,6 @@
+click [Undo]
+wait 1
+mapwait
+wait 3
+screenshot
+wait 1

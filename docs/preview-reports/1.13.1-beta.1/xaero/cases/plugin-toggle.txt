@@ -1,0 +1,45 @@
+key key.keyboard.m
+wait 1
+moveto 220 268
+button left down
+button left up
+moveto 1000 570
+wait 1
+screenshot
+moveto 220 268
+button left down
+button left up
+wait 1
+moveto 300 268
+button left down
+button left up
+moveto 1000 570
+wait 1
+screenshot
+moveto 300 268
+button left down
+button left up
+wait 1
+close
+wait 1
+settings
+wait 1
+press Integrationen
+moveto 45 260
+wait 1
+moveto 983 536
+button left down
+button left up
+wait 1
+screenshot
+widgets
+press Speichern
+wait 1
+settingslog
+key key.keyboard.m
+wait 2
+moveto 1000 570
+screenshot
+bounds
+close
+wait 1

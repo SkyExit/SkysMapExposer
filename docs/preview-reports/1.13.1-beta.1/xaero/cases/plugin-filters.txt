@@ -1,0 +1,41 @@
+waypoint 6 -60 8 Preview-Test
+wait 1
+mywaypoints
+key key.keyboard.m
+wait 1
+mapzoom 3
+wait 2
+moveto 391 268
+button left down
+button left up
+moveto 1030 617
+wait 1
+screenshot
+moveto 390 268
+button left down
+button left up
+moveto 482 268
+button left down
+button left up
+moveto 1030 617
+wait 1
+screenshot
+moveto 482 268
+button left down
+button left up
+wait 1
+moveto 757 223
+button left down
+button left up
+wait 1
+screenshot
+widgets
+bounds
+moveto 970 106
+button left down
+button left up
+wait 1
+screenshot
+widgets
+bounds
+wait 1

@@ -1,0 +1,25 @@
+leave
+wait 2
+server 127.0.0.1:25591
+waitworld
+wait 7
+key key.keyboard.j
+wait 3
+moveto 970 580
+screenshot
+hover 0.5 0.5 skysmapexposer:find
+wait 0.7
+window 960 720
+guiscale 3
+wait 2
+hover 0.5 0.5 skysmapexposer:find
+wait 1
+screenshot
+close
+wait 1
+window 1280 800
+guiscale 2
+wait 1
+leave
+wait 2
+quit

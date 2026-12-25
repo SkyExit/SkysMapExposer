@@ -1,0 +1,32 @@
+server 127.0.0.1:25591
+waitworld
+wait 5
+fpslog on
+settings
+wait 1
+press Integrationen
+moveto 30 108
+wait 1
+screenshot
+moveto 700 515
+wheel -6
+wait 1
+screenshot
+boxes
+close
+wait 1
+key key.keyboard.m
+wait 2
+mapzoom 3
+wait 2
+goto 0 0
+wait 1
+moveto 1010 525
+screenshot
+bounds
+wait 3
+close
+wait 1
+fpslog off
+heap
+wait 1

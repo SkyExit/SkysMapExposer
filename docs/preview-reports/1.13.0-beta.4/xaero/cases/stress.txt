@@ -1,0 +1,32 @@
+fpslog on
+key key.keyboard.m
+mapzoom 0.16
+wait 4
+moveto 797 650
+screenshot
+wait 10
+moveto 576 224
+button left down
+button left up
+wait 1
+screenshot
+wait 8
+boxset |Shops
+wait 1
+screenshot
+wait 5
+press Clear filter
+wait 2
+close
+wait 1
+key key.keyboard.m
+mapzoom 0.16
+wait 3
+moveto 900 600
+screenshot
+wait 6
+close
+wait 1
+fpslog off
+heap
+wait 1

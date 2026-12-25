@@ -1,0 +1,35 @@
+fpslog on
+key key.keyboard.j
+wait 4
+moveto 940 620
+hover 0.3 0.5 skysmapexposer:find
+wait 0.5
+screenshot
+wait 6
+moveto 239 38
+button left down
+button left up
+moveto 940 620
+wait 2
+screenshot
+wait 7
+moveto 239 38
+button left down
+button left up
+moveto 940 620
+wait 2
+screenshot
+wait 7
+window 960 720
+guiscale 3
+wait 3
+screenshot
+wait 2
+close
+wait 1
+window 1280 800
+guiscale 2
+wait 1
+fpslog off
+heap
+wait 1

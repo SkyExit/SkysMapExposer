@@ -1,0 +1,23 @@
+server 127.0.0.1:25591
+waitworld
+wait 6
+fpslog on
+screenshot
+wait 8
+key key.keyboard.m
+wait 5
+screenshot
+widgets
+bounds
+wait 6
+close
+settings
+wait 2
+widgets
+bounds
+screenshot
+wait 4
+close
+fpslog off
+heap
+wait 1

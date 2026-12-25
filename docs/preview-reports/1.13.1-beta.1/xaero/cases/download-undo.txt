@@ -1,0 +1,26 @@
+fpslog on
+mapdownload -512 -512 511 511
+wait 0.3
+screenshot
+mapwait now
+wait 1
+screenshot
+wait 3
+key key.keyboard.m
+wait 3
+screenshot
+wait 4
+close
+wait 1
+fpslog off
+heap
+wait 1
+click [Undo]
+wait 1
+screenshot
+click [Undo]
+wait 1
+mapwait
+wait 2
+screenshot
+wait 1

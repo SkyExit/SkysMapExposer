@@ -1,0 +1,27 @@
+fpslog on
+key key.keyboard.j
+wait 4
+bounds
+widgets
+screenshot
+wait 7
+zoom out
+zoom out
+zoom out
+zoom out
+zoom out
+wait 4
+screenshot
+wait 10
+hover 0.3 0.5 skysmapexposer:find
+wait 0.5
+button left down
+button left up
+wait 1
+screenshot
+wait 5
+close
+wait 1
+fpslog off
+heap
+wait 1

@@ -1,0 +1,89 @@
+server 127.0.0.1:25591
+waitworld
+wait 9
+fpslog on
+screenshot
+wait 7
+key key.keyboard.j
+wait 1
+press Close
+wait 1
+key key.keyboard.j
+wait 4
+bounds
+widgets
+screenshot
+wait 7
+zoom out
+zoom out
+zoom out
+zoom out
+zoom out
+wait 4
+screenshot
+wait 9
+hover 0.3 0.5 skysmapexposer:find
+wait 0.5
+button left down
+button left up
+wait 1
+screenshot
+wait 3
+close
+wait 1
+settings
+wait 1
+widgets
+screenshot
+press Integrations
+wait 1
+screenshot
+press Live Map
+wait 2
+screenshot
+press Far Terrain
+wait 2
+screenshot
+press Downloads
+wait 2
+screenshot
+wait 3
+close
+wait 1
+fpslog off
+wait 1
+fpslog on
+key key.keyboard.j
+wait 4
+moveto 940 620
+hover 0.3 0.5 skysmapexposer:find
+wait 0.5
+screenshot
+wait 6
+moveto 239 38
+button left down
+button left up
+moveto 940 620
+wait 2
+screenshot
+wait 7
+moveto 239 38
+button left down
+button left up
+moveto 940 620
+wait 2
+screenshot
+wait 7
+window 960 720
+guiscale 3
+wait 3
+screenshot
+wait 2
+close
+wait 1
+window 1280 800
+guiscale 2
+wait 1
+fpslog off
+heap
+wait 1
